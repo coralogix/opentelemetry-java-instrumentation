@@ -14,9 +14,11 @@ import static net.bytebuddy.matcher.ElementMatchers.takesArgument;
 
 import com.amazonaws.services.lambda.runtime.Context;
 import com.amazonaws.services.lambda.runtime.events.APIGatewayProxyRequestEvent;
+import com.amazonaws.services.lambda.runtime.events.SQSEvent;
 import io.opentelemetry.context.Scope;
 import io.opentelemetry.instrumentation.api.instrumenter.Instrumenter;
 import io.opentelemetry.instrumentation.awslambdacore.v1_0.AwsLambdaRequest;
+import io.opentelemetry.instrumentation.awslambdaevents.common.v2_2.internal.SqsProcessingSelection;
 import io.opentelemetry.instrumentation.awslambdacore.v1_0.internal.MapUtils;
 import io.opentelemetry.javaagent.bootstrap.OpenTelemetrySdkAccess;
 import io.opentelemetry.javaagent.extension.instrumentation.TypeInstrumentation;
@@ -68,6 +70,12 @@ class AwsLambdaRequestHandlerInstrumentation implements TypeInstrumentation {
         @Advice.Local("otelFunctionScope") Scope functionScope,
         @Advice.Local("otelMessageContext") io.opentelemetry.context.Context unusedMessageContext,
         @Advice.Local("otelMessageScope") Scope unusedMessageScope) {
+      if (arg instanceof SQSEvent
+          && SqsProcessingSelection.isSelected(
+              io.opentelemetry.context.Context.current(), (SQSEvent) arg)) {
+        return;
+      }
+
       Map<String, String> headers = Collections.emptyMap();
       if (arg instanceof APIGatewayProxyRequestEvent) {
         headers = MapUtils.lowercaseMap(((APIGatewayProxyRequestEvent) arg).getHeaders());
@@ -97,6 +105,9 @@ class AwsLambdaRequestHandlerInstrumentation implements TypeInstrumentation {
         triggerScope = triggerContext.makeCurrent();
       }
 
+      if (arg instanceof SQSEvent) {
+        functionContext = SqsProcessingSelection.select(functionContext, (SQSEvent) arg);
+      }
       functionScope = functionContext.makeCurrent();
     }
 

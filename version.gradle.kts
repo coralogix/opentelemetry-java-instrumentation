@@ -1,7 +1,7 @@
-val stableVersion = "2.31.1-cx-SNAPSHOT"
-val alphaVersion = "2.31.1-cx-alpha-SNAPSHOT"
+val stableVersion = "2.32.0-cx-SNAPSHOT"
+val alphaVersion = "2.32.0-cx-alpha-SNAPSHOT"
 
-val apidiffBaselineVersion = "2.30.0"
+val apidiffBaselineVersion = "2.31.1"
 
 allprojects {
   if (findProperty("otel.stable") != "true") {
