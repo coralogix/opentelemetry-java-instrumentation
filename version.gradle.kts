@@ -1,5 +1,5 @@
-val stableVersion = "2.33.0-cx-SNAPSHOT"
-val alphaVersion = "2.33.0-cx-alpha-SNAPSHOT"
+val stableVersion = "2.33.1-cx-SNAPSHOT"
+val alphaVersion = "2.33.1-cx-alpha-SNAPSHOT"
 
 val apidiffBaselineVersion = "2.32.0"
 
