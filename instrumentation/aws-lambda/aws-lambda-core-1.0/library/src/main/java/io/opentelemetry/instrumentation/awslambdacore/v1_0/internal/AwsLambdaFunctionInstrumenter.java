@@ -7,10 +7,14 @@ package io.opentelemetry.instrumentation.awslambdacore.v1_0.internal;
 
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.context.Context;
+import io.opentelemetry.context.propagation.TextMapPropagator;
 import io.opentelemetry.instrumentation.api.instrumenter.Instrumenter;
 import io.opentelemetry.instrumentation.api.internal.ContextPropagationDebug;
 import io.opentelemetry.instrumentation.awslambdacore.v1_0.AwsLambdaRequest;
-import java.util.Map;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
+import java.util.Collections;
 import javax.annotation.Nullable;
 
 /**
@@ -18,6 +22,9 @@ import javax.annotation.Nullable;
  * any time.
  */
 public class AwsLambdaFunctionInstrumenter {
+
+  private static final String AWS_TRACE_HEADER_PROP = "com.amazonaws.xray.traceheader";
+  @Nullable private static final MethodHandle GET_XRAY_TRACE_ID = findGetXrayTraceId();
 
   private final OpenTelemetry openTelemetry;
   final Instrumenter<AwsLambdaRequest, Object> instrumenter;
@@ -48,25 +55,57 @@ public class AwsLambdaFunctionInstrumenter {
     ContextPropagationDebug.debugContextLeakIfEnabled();
 
     Context root = Context.root();
-    Context contextFromHeaders =
-        openTelemetry
-            .getPropagators()
-            .getTextMapPropagator()
-            .extract(root, input.getHeaders(), MapGetter.INSTANCE);
+    TextMapPropagator propagator = openTelemetry.getPropagators().getTextMapPropagator();
+    Context contextFromHeaders = propagator.extract(root, input.getHeaders(), MapGetter.INSTANCE);
     if (contextFromHeaders != root) {
       return contextFromHeaders;
     }
 
-    if (input.getAwsContext() != null
-        && input.getAwsContext().getClientContext() != null
-        && input.getAwsContext().getClientContext().getCustom() != null) {
-      Map<String, String> custom = input.getAwsContext().getClientContext().getCustom();
-      return openTelemetry
-          .getPropagators()
-          .getTextMapPropagator()
-          .extract(root, custom, MapGetter.INSTANCE);
+    com.amazonaws.services.lambda.runtime.Context awsContext = input.getAwsContext();
+    if (awsContext != null
+        && awsContext.getClientContext() != null
+        && awsContext.getClientContext().getCustom() != null) {
+      Context contextFromClient =
+          propagator.extract(root, awsContext.getClientContext().getCustom(), MapGetter.INSTANCE);
+      if (contextFromClient != root) {
+        return contextFromClient;
+      }
     }
 
-    return root;
+    String xrayTraceId = getXrayTraceId(awsContext);
+    if (xrayTraceId == null || xrayTraceId.isEmpty()) {
+      return root;
+    }
+    return propagator.extract(
+        root, Collections.singletonMap(AWS_TRACE_HEADER_PROP, xrayTraceId), MapGetter.INSTANCE);
+  }
+
+  @Nullable
+  private static String getXrayTraceId(
+      @Nullable com.amazonaws.services.lambda.runtime.Context awsContext) {
+    if (awsContext == null) {
+      return null;
+    }
+    if (GET_XRAY_TRACE_ID == null) {
+      return null;
+    }
+    try {
+      return (String) GET_XRAY_TRACE_ID.invoke(awsContext);
+    } catch (Throwable ignored) {
+      return null;
+    }
+  }
+
+  @Nullable
+  private static MethodHandle findGetXrayTraceId() {
+    try {
+      return MethodHandles.publicLookup()
+          .findVirtual(
+              com.amazonaws.services.lambda.runtime.Context.class,
+              "getXrayTraceId",
+              MethodType.methodType(String.class));
+    } catch (NoSuchMethodException | IllegalAccessException | SecurityException ignored) {
+      return null;
+    }
   }
 }

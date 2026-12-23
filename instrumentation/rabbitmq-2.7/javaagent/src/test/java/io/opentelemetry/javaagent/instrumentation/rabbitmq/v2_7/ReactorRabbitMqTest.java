@@ -35,6 +35,7 @@ class ReactorRabbitMqTest extends AbstractRabbitMqTest {
   private static final InstrumentationExtension testing = AgentInstrumentationExtension.create();
 
   @Test
+  @SuppressWarnings("deprecation") // using deprecated semconv
   void testShouldNotFailDeclaringExchange() {
     Sender sender =
         RabbitFlux.createSender(new SenderOptions().connectionFactory(connectionFactory));
@@ -53,6 +54,12 @@ class ReactorRabbitMqTest extends AbstractRabbitMqTest {
                                 stringKey("rabbitmq.command"), experimental("exchange.declare")),
                             satisfies(NETWORK_PEER_ADDRESS, val -> val.isIn(rabbitMqIp, null)),
                             satisfies(NETWORK_TYPE, val -> val.isIn("ipv4", "ipv6", null)),
-                            satisfies(NETWORK_PEER_PORT, val -> val.isNotNull()))));
+                            satisfies(NETWORK_PEER_PORT, val -> val.isNotNull()),
+                            equalTo(
+                                stringKey("messaging.rabbitmq.vhost.name"),
+                                experimental("otel-test")),
+                            equalTo(
+                                stringKey("messaging.rabbitmq.cluster.name"),
+                                experimental("otel-test-cluster")))));
   }
 }

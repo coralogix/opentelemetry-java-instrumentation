@@ -9,7 +9,7 @@ import static io.opentelemetry.api.trace.SpanKind.CLIENT;
 import static io.opentelemetry.api.trace.SpanKind.CONSUMER;
 import static io.opentelemetry.api.trace.SpanKind.PRODUCER;
 import static io.opentelemetry.instrumentation.api.internal.SemconvStability.emitStableMessagingSemconv;
-import static io.opentelemetry.instrumentation.testing.junit.MessagingMetricsAssertions.assertCounter;
+import static io.opentelemetry.instrumentation.testing.junit.MessagingMetricsAssertions.assertHistogram;
 import static io.opentelemetry.instrumentation.testing.util.TelemetryDataUtil.orderByRootSpanKind;
 import static io.opentelemetry.instrumentation.testing.util.TelemetryDataUtil.orderByRootSpanName;
 import static io.opentelemetry.semconv.incubating.MessagingIncubatingAttributes.MESSAGING_DESTINATION_NAME;
@@ -231,6 +231,7 @@ class SpringListenerTest extends AbstractJmsTest {
   @ParameterizedTest
   @ValueSource(classes = {AnnotatedListenerConfig.class, ManualListenerConfig.class})
   @EnabledIfSystemProperty(named = "testJmsDisabled", matches = "true")
+  @SuppressWarnings("deprecation") // using deprecated semconv
   void receivingMessageInSpringListenerGeneratesSpansWithJmsDisabled(
       Class<? extends AbstractConfig> config) {
     AnnotationConfigApplicationContext context = new AnnotationConfigApplicationContext(config);
@@ -262,8 +263,6 @@ class SpringListenerTest extends AbstractJmsTest {
                         null,
                         "durable-subscription")));
 
-    // the jms instrumentation that would create the receive operation is disabled, so the process
-    // operation counts the consumed message
     Attributes processAttributes =
         Attributes.builder()
             .put(MESSAGING_OPERATION_NAME, "process")
@@ -271,11 +270,10 @@ class SpringListenerTest extends AbstractJmsTest {
             .put(MESSAGING_DESTINATION_NAME, "SpringListenerJms2")
             .put(MESSAGING_DESTINATION_SUBSCRIPTION_NAME, "durable-subscription")
             .build();
-    assertCounter(
+    assertHistogram(
         testing,
         "io.opentelemetry.spring-jms-2.0",
-        "messaging.client.consumed.messages",
-        1,
+        "messaging.process.duration",
         processAttributes);
   }
 

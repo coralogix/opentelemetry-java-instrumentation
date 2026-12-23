@@ -37,6 +37,7 @@ import org.testcontainers.containers.wait.strategy.Wait;
 import org.testcontainers.kafka.KafkaContainer;
 import org.testcontainers.utility.DockerImageName;
 
+@SuppressWarnings("deprecation") // intentionally retain legacy messaging attributes
 public abstract class AbstractSpringKafkaTest {
 
   private static final Logger logger = LoggerFactory.getLogger(AbstractSpringKafkaTest.class);
@@ -65,6 +66,8 @@ public abstract class AbstractSpringKafkaTest {
   @SuppressWarnings("unchecked")
   @BeforeEach
   void setUpApp() {
+    SingleRecordListener.runOnNextNestedRecord(null);
+    BatchRecordListener.runOnNextNestedRecord(null);
     Map<String, Object> props = new HashMap<>();
     props.put("spring.jmx.enabled", false);
     props.put("spring.main.web-application-type", "none");
@@ -126,6 +129,14 @@ public abstract class AbstractSpringKafkaTest {
     } catch (Throwable t) {
       throw new AssertionError(t);
     }
+  }
+
+  protected void runOnNextNestedRecord(Runnable callback) {
+    SingleRecordListener.runOnNextNestedRecord(callback);
+  }
+
+  protected void runOnNextNestedBatch(Runnable callback) {
+    BatchRecordListener.runOnNextNestedRecord(callback);
   }
 
   protected void sendBatchMessages(Map<String, String> keyToData) throws InterruptedException {
